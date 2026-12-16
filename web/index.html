@@ -30,11 +30,8 @@
         <strong>Keepstack</strong>
       </div>
       <div class="search-box">
-        <input id="search" placeholder="Search assets, tags, metadata...">
-        <select id="search-mode" title="Search mode">
-          <option value="keyword">Keyword</option>
-          <option value="semantic">Semantic</option>
-        </select>
+        <input id="search" type="search" aria-label="Search assets" maxlength="1024"
+               placeholder="Search assets, tags, metadata…">
       </div>
       <div class="topbar-right">
         <button id="btn-upload" class="btn btn-primary">Upload</button>
@@ -57,11 +54,7 @@
 
         <div id="facets" class="facets">
           <div class="facet-group">
-            <h4>Media type</h4>
-            <ul id="facet-media"></ul>
-          </div>
-          <div class="facet-group">
-            <h4>Top tags</h4>
+            <h4>Top tags · full library</h4>
             <ul id="facet-tags"></ul>
           </div>
         </div>
@@ -70,19 +63,57 @@
       <main class="content">
         <div id="view-library" class="view">
           <div class="view-head">
-            <h2 id="result-title">Library</h2>
+            <h2>Library <span id="result-title" role="status"></span></h2>
             <div class="view-controls">
-              <span id="active-filter" class="chip hidden"></span>
-              <select id="sort">
-                <option value="newest">Newest</option>
-                <option value="oldest">Oldest</option>
+              <select id="sort" aria-label="Sort assets">
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
                 <option value="name">Name</option>
                 <option value="largest">Largest</option>
               </select>
+              <button id="export" class="btn btn-primary" disabled>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>
+                </svg>
+                <span>Export all to CSV</span>
+              </button>
             </div>
           </div>
+          <div class="library-filters">
+            <label>Collection
+              <select id="collection"><option value="">All collections</option></select>
+            </label>
+            <label>Media type
+              <select id="media"><option value="">All types</option></select>
+            </label>
+            <form id="include-form">
+              <label for="include">Include all tags</label>
+              <div class="tag-entry">
+                <input id="include" list="tag-options" placeholder="Add a tag" autocomplete="off">
+                <button aria-label="Include tag">+</button>
+              </div>
+            </form>
+            <form id="exclude-form">
+              <label for="exclude">Exclude any tag</label>
+              <div class="tag-entry">
+                <input id="exclude" list="tag-options" placeholder="Add a tag" autocomplete="off">
+                <button aria-label="Exclude tag">+</button>
+              </div>
+            </form>
+            <datalist id="tag-options"></datalist>
+            <div id="active-filters"></div>
+          </div>
+          <div id="load-error" class="empty hidden" role="alert">
+            Could not load assets. <button class="btn" id="retry">Try again</button>
+          </div>
           <div id="grid" class="grid"></div>
-          <div id="empty" class="empty hidden">No assets yet. Click Upload to get started.</div>
+          <div id="empty" class="empty hidden">No matching assets. Try changing your filters.</div>
+          <nav id="pager" aria-label="Result pages" class="hidden">
+            <button id="previous" class="btn">Previous</button>
+            <span id="page-info"></span>
+            <button id="next" class="btn">Next</button>
+          </nav>
         </div>
 
         <div id="view-collections" class="view hidden">
@@ -145,7 +176,7 @@
     </div>
   </div>
 
-  <div id="toast" class="toast hidden"></div>
+  <div role="status" id="toast" class="toast hidden"></div>
 
   <script src="/app.js"></script>
 </body>
