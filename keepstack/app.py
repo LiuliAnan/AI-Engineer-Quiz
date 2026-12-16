@@ -10,7 +10,7 @@ import io
 import ipaddress
 import json
 from pathlib import Path
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import (Body, Depends, FastAPI, File, Form, HTTPException, Query,
                      Request, UploadFile)
@@ -173,21 +173,28 @@ async def upload_assets(
     return {"created": results}
 
 
+def asset_filters(
+    q: str = Query("", max_length=1024),
+    media_type: Optional[str] = None,
+    tag: list[str] = Query(default=[]),
+    exclude_tag: list[str] = Query(default=[]),
+    collection_id: Optional[int] = Query(None, ge=1, le=2**63 - 1),
+    status: Literal["active"] = "active",
+    sort: Literal["newest", "oldest", "name", "largest"] = "newest",
+) -> dict:
+    return dict(q=q, media_type=media_type, tag=tag, exclude_tag=exclude_tag,
+                collection_id=collection_id, sort=sort)
+
+
 @app.get("/api/assets")
 def list_assets(
-    q: str = "",
-    media_type: Optional[str] = None,
-    tag: Optional[str] = None,
-    collection_id: Optional[int] = None,
-    status: str = "active",
-    sort: str = "newest",
-    mode: str = "keyword",
-    limit: int = Query(60, le=200),
-    offset: int = 0,
+    filters: dict = Depends(asset_filters),
+    mode: Literal["keyword", "semantic"] = "keyword",
+    limit: int = Query(60, ge=1, le=200),
+    offset: int = Query(0, ge=0, le=2**63 - 1),
     user: dict = Depends(require_user),
 ):
-    return search.search(q=q, media_type=media_type, tag=tag, collection_id=collection_id,
-                         status=status, sort=sort, mode=mode, limit=limit, offset=offset)
+    return search.search(**filters, mode=mode, limit=limit, offset=offset)
 
 
 def _get_asset_or_404(uuid: str) -> dict:

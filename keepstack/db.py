@@ -117,6 +117,8 @@ CREATE TABLE IF NOT EXISTS asset_tags (
     FOREIGN KEY (tag_id)   REFERENCES tags (id)   ON DELETE CASCADE
 );
 
+CREATE INDEX IF NOT EXISTS idx_asset_tags_tag_asset ON asset_tags (tag_id, asset_id);
+
 CREATE TABLE IF NOT EXISTS collections (
     id          INTEGER PRIMARY KEY,
     uuid        TEXT UNIQUE NOT NULL,
