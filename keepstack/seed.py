@@ -29,7 +29,7 @@ _SUBJECTS = [
     ("Mountain trail map", ["map", "outdoors", "terrain"]),
     ("Quarterly report cover", ["document", "report", "finance"]),
     ("Public transit poster", ["poster", "transit", "civic"]),
-    ("Coastal survey photo", ["coast", "survey", "environment"]),
+    ("Harbor survey photo", ["coast", "survey", "environment", "approved", "campaign"]),
     ("Heritage building facade", ["heritage", "architecture", "history"]),
     ("Park event banner", ["event", "park", "community"]),
     ("Census infographic", ["infographic", "data", "census"]),
@@ -90,7 +90,9 @@ def run_seed() -> None:
             data = _make_image(i + variant, label)
             asset = ingest.ingest_stream(io.BytesIO(data), f"{label.lower().replace(' ', '_')}_{variant+1}.jpg",
                                          user=admin, run_ai=True, title=label if variant == 0 else f"{label} (alt)")
-            for t in tags:
+            # Both harbor variants match the campaign. Only one is public.
+            extra = ["internal"] if variant and "campaign" in tags else []
+            for t in tags + extra:
                 conn.execute("INSERT OR IGNORE INTO tags (name) VALUES (?)", (t,))
                 tid = conn.execute("SELECT id FROM tags WHERE name=?", (t,)).fetchone()["id"]
                 conn.execute("INSERT OR IGNORE INTO asset_tags (asset_id, tag_id, source) VALUES (?,?, 'manual')",
