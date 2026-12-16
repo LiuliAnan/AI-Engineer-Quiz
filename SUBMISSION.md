@@ -1,12 +1,14 @@
 # 素材检索与 CSV 导出
 
-本地分支 `codex/asset-search-export`，基于 `3aa137ccde6f981981582f6f71b81448c72a9dab`。已保留上游和分步提交历史。尚未创建公开 Fork 或推送。运行 `git rev-parse HEAD` 可核对交付版本。
+[GitHub Fork](https://github.com/LiuliAnan/AI-Engineer-Quiz) · [作业分支 `codex/asset-search-export`](https://github.com/LiuliAnan/AI-Engineer-Quiz/tree/codex/asset-search-export) · [查看全部改动](https://github.com/LiuliAnan/AI-Engineer-Quiz/compare/3aa137ccde6f981981582f6f71b81448c72a9dab...codex/asset-search-export)
 
 ## 本地运行
 
-已有工作目录可直接进入仓库。若使用离线包，先执行 `git clone -b codex/asset-search-export AI-Engineer-Quiz.bundle quiz` 并进入 `quiz`。以下命令在 Windows PowerShell、Python 3.12 和 uv 环境下执行，SQLite 需支持 FTS5。
+基于 `3aa137ccde6f981981582f6f71b81448c72a9dab`，保留上游和分步提交历史。以下命令在 Windows PowerShell、Python 3.12 和 uv 环境下执行，SQLite 需支持 FTS5。已有工作目录时可跳过克隆步骤。
 
 ```powershell
+git clone -b codex/asset-search-export https://github.com/LiuliAnan/AI-Engineer-Quiz.git quiz
+Set-Location quiz
 uv venv --python 3.12
 uv pip install -e '.[dev]'
 $env:KEEPSTACK_AI_ENABLED = 'false'
