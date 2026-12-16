@@ -152,3 +152,28 @@ def test_export_escaping_and_empty_result(client):
 def test_export_requires_login(client):
     del client.headers["Authorization"]
     assert client.get(EXPORT).status_code == 401
+
+
+def test_metadata_and_tag_changes_refresh_list_and_export(client):
+    add_asset("edited", title="Oldshore", media="document", tags=("original",))
+    path = "/api/assets/edited"
+    changes = {"title": "Pier", "description": 'Sunrise, "码头"\n第二行'}
+    assert client.patch(path, json=changes).status_code == 200
+    assert page(client, q="Oldshore") == (0, [])
+    assert export(client, q="Oldshore") == []
+    assert page(client, q="Pier Sunrise") == (1, ["edited"])
+    row, = export(client, q="Pier Sunrise")
+    assert row["title"] == changes["title"]
+    assert row["description"] == changes["description"]
+
+    tag = "Specialmark / A+B,夏季"
+    assert client.post(path + "/tags", json={"name": tag}).status_code == 200
+    filters = {"tag": ["original", tag], "q": "Specialmark"}
+    assert page(client, **filters) == (1, ["edited"])
+    assert json.loads(export(client, **filters)[0]["tags"]) == ["original", tag.lower()]
+    assert client.delete(path + "/tags", params={"name": tag}).status_code == 200
+    assert page(client, q="Specialmark") == (0, [])
+    assert export(client, tag=tag) == []
+    assert client.delete(path + "/tags/original").status_code == 200
+    assert page(client, q="original") == (0, [])
+    assert json.loads(export(client)[0]["tags"]) == []
