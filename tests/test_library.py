@@ -1,4 +1,7 @@
 """End-to-end library queries against an isolated, deterministic catalog."""
+import csv
+import io
+import json
 import threading
 
 import pytest
@@ -94,3 +97,58 @@ def test_paging_with_ties(client):
 ])
 def test_invalid_query(client, params):
     assert client.get("/api/assets", params=params).status_code == 422
+
+
+EXPORT = "/api/assets/export.csv"
+
+
+def export(client, **params):
+    response = client.get(EXPORT, params=params)
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/csv")
+    assert "attachment" in response.headers["content-disposition"]
+    reader = csv.DictReader(io.StringIO(response.content.decode("utf-8-sig"), newline=""))
+    assert reader.fieldnames == ["uuid", "title", "description", "filename", "media_type", "tags", "created_at"]
+    return list(reader)
+
+
+def test_export_matches_all_pages_in_order(client):
+    # More than the API page maximum, enough text to span streaming chunks.
+    for i in range(205):
+        add_asset(str(i), title="Harbor " + "x" * 300, day=i % 3 + 1)
+    add_asset("hidden", status="deleted")
+    add_asset("other", collection=2)
+    add_asset("excluded", tags=("internal", "campaign", "approved"))
+    add_asset("incomplete", tags=("approved",))
+    add_asset("wrong-type", media="video")
+    add_asset("wrong-text", title="Skyline")
+    for sort in ("newest", "oldest"):
+        ids = []
+        for offset in range(0, 205, 40):
+            total, items = page(client, **FILTERS, sort=sort, limit=40, offset=offset)
+            assert total == 205
+            ids.extend(items)
+        assert len(set(ids)) == len(ids) == 205
+        rows = export(client, **FILTERS, sort=sort, limit=1, offset=100)
+        assert [r["uuid"] for r in rows] == ids
+        assert all(json.loads(r["tags"]) == ["approved", "campaign"] for r in rows)
+
+
+def test_export_escaping_and_empty_result(client):
+    title = '港口,"日出"\r\n第二行'
+    tag = '档案, "夏季" & +#'
+    add_asset("one", title=title, tags=(tag,))
+    add_asset("two", tags=())
+    row, = export(client, tag=tag)
+    assert row["title"] == title
+    assert json.loads(row["tags"]) == [tag.lower()]
+    assert row["filename"] == "one.jpg"
+    assert row["description"] == ""
+    assert json.loads(export(client, exclude_tag=tag)[0]["tags"]) == []
+    assert export(client, tag=tag, exclude_tag=tag) == []
+    assert export(client, q="! ()") == []
+
+
+def test_export_requires_login(client):
+    del client.headers["Authorization"]
+    assert client.get(EXPORT).status_code == 401

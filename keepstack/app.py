@@ -15,7 +15,7 @@ from typing import Literal, Optional
 from fastapi import (Body, Depends, FastAPI, File, Form, HTTPException, Query,
                      Request, UploadFile)
 from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse,
-                               PlainTextResponse, Response)
+                               PlainTextResponse, Response, StreamingResponse)
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__, ingest, search, standards, storage, thumbnails
@@ -195,6 +195,15 @@ def list_assets(
     user: dict = Depends(require_user),
 ):
     return search.search(**filters, mode=mode, limit=limit, offset=offset)
+
+
+@app.get("/api/assets/export.csv")
+def export_assets(filters: dict = Depends(asset_filters), user: dict = Depends(require_user)):
+    return StreamingResponse(
+        search.export_csv(**filters),
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="assets.csv"', "Cache-Control": "no-store"},
+    )
 
 
 def _get_asset_or_404(uuid: str) -> dict:

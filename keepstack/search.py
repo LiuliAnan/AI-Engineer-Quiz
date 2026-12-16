@@ -10,9 +10,16 @@ Facet counts describe the whole active library, independent of filters.
 """
 from __future__ import annotations
 
-from collections.abc import Sequence
+import csv
+import io
+import json
+import sqlite3
+from collections.abc import Iterator, Sequence
+from contextlib import closing
+from itertools import groupby
 
 from . import ai
+from .config import config
 from .db import get_conn
 
 SORTS = {
@@ -76,23 +83,23 @@ def _matching(
             where.append(f"a.id IN ({matches} GROUP BY at.asset_id HAVING COUNT(*) = ?)")
             params.append(len(names))
 
-    return "FROM assets a WHERE " + " AND ".join(where), params, SORTS[sort]
+    return "WHERE " + " AND ".join(where), params, SORTS[sort]
 
 
 def search(*, q: str = "", mode: str = "keyword", limit: int = 60,
            offset: int = 0, **filters) -> dict:
     conn = get_conn()
     semantic = mode == "semantic" and q.strip()
-    source, params, order = _matching(q="" if semantic else q, **filters)
+    where, params, order = _matching(q="" if semantic else q, **filters)
     if semantic:
-        rows = conn.execute(f"SELECT a.* {source} AND a.embedding IS NOT NULL", params)
+        rows = conn.execute(f"SELECT a.* FROM assets a {where} AND a.embedding IS NOT NULL", params)
         return _semantic_search(q, rows, limit, offset)
 
-    total = conn.execute(f"SELECT COUNT(*) {source}", params).fetchone()[0]
+    total = conn.execute(f"SELECT COUNT(*) FROM assets a {where}", params).fetchone()[0]
     rows = conn.execute(
         f"""SELECT a.id, a.uuid, a.title, a.filename, a.media_type, a.mime_type, a.ext,
                    a.size, a.width, a.height, a.alt_text, a.status, a.created_at
-            {source} ORDER BY {order} LIMIT ? OFFSET ?""",
+            FROM assets a {where} ORDER BY {order} LIMIT ? OFFSET ?""",
         [*params, limit, offset],
     )
     return {
@@ -101,6 +108,42 @@ def search(*, q: str = "", mode: str = "keyword", limit: int = 60,
         "facets": _facets("active"),
         "mode": mode,
     }
+
+
+def export_csv(**filters) -> Iterator[str]:
+    """Stream the ordered catalog in chunks, without a per-asset tag query."""
+    where, params, order = _matching(**filters)
+    sql = f"""
+        SELECT a.uuid, a.title, a.description, a.filename, a.media_type, a.created_at, t.name
+        FROM assets a
+        LEFT JOIN asset_tags at ON at.asset_id = a.id
+        LEFT JOIN tags t ON t.id = at.tag_id
+        {where}
+        ORDER BY {order}, t.name
+    """
+    buffer = io.StringIO(newline="")
+    buffer.write("\ufeff")
+    writer = csv.writer(buffer)
+    writer.writerow(["uuid", "title", "description", "filename", "media_type", "tags", "created_at"])
+
+    # A streaming response can resume on different workers. Own the cursor's
+    # connection for its lifetime rather than borrowing a thread-local one.
+    with closing(sqlite3.connect(config.db_path, check_same_thread=False)) as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(sql, params)
+        # Every allowed order ends with a unique id, keeping each asset contiguous.
+        for _, group in groupby(rows, key=lambda r: r["uuid"]):
+            row = next(group)
+            tags = [row["name"]] if row["name"] is not None else []
+            tags.extend(r["name"] for r in group)
+            writer.writerow([row["uuid"], row["title"], row["description"], row["filename"],
+                             row["media_type"], json.dumps(tags, ensure_ascii=False), row["created_at"]])
+            if buffer.tell() >= 65536:
+                yield buffer.getvalue()
+                buffer.seek(0)
+                buffer.truncate()
+    if buffer.tell():
+        yield buffer.getvalue()
 
 
 def _semantic_search(q, rows, limit, offset) -> dict:
